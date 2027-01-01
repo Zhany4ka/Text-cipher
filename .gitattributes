@@ -1,0 +1,7 @@
+# Normalise text files to LF in the repository and in working trees.
+* text=auto eol=lf
+
+# Explicitly binary files.
+*.exe binary
+*.dll binary
+*.pdb binary
