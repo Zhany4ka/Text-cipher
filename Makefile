@@ -27,7 +27,7 @@ BENCH := bench-text-cipher$(EXE)
 SOURCES := Main.cpp
 LIB_SOURCES := src/hex.cpp src/aes.cpp src/random.cpp src/kdf.cpp src/container.cpp src/base64.cpp src/armor.cpp
 TEST_TARGET := text-cipher-tests$(EXE)
-TEST_SOURCES := tests/test_main.cpp tests/test_hex.cpp tests/test_aes_cbc.cpp tests/test_aes_gcm.cpp tests/test_random.cpp tests/test_kdf.cpp tests/test_container.cpp tests/test_properties.cpp tests/test_robustness.cpp tests/test_base64.cpp tests/test_armor.cpp
+TEST_SOURCES := tests/test_main.cpp tests/test_hex.cpp tests/test_aes_cbc.cpp tests/test_aes_gcm.cpp tests/test_random.cpp tests/test_kdf.cpp tests/test_container.cpp tests/test_properties.cpp tests/test_robustness.cpp tests/test_base64.cpp tests/test_armor.cpp tests/test_large.cpp
 
 .PHONY: all demo cli test interop check bench clean
 all: demo cli
