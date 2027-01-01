@@ -49,6 +49,22 @@ struct SealOptions {
     Bytes nonce;
 };
 
+// Structural information about a container, obtained without a passphrase.
+struct ContainerInfo {
+    std::uint32_t iterations = 0;
+    Bytes salt;
+    Bytes nonce;
+    std::size_t ciphertext_size = 0;
+    std::size_t tag_size = 0;
+};
+
+// Validates the header fields and sizes of a binary container and returns
+// them. No key is derived and no authentication is performed, so a
+// structurally valid header is not proof that the container is authentic.
+//
+// Throws FormatError for a short, malformed or unsupported container.
+ContainerInfo inspect_container(const Bytes &container);
+
 // Derives a key from the passphrase, encrypts the plaintext with AES-256-GCM
 // and returns the complete container. Random salt and nonce are drawn for
 // every call unless SealOptions overrides them.

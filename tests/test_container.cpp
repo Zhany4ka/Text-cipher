@@ -309,3 +309,51 @@ TEST_CASE(container_rejects_invalid_encryption_options)
     const Bytes valid = encrypt_container(plaintext, "passphrase", fixed_options());
     CHECK_THROWS(decrypt_container(valid, ""), InvalidArgument);
 }
+
+TEST_CASE(inspect_container_reports_header_fields_without_a_passphrase)
+{
+    const SealOptions options = fixed_options(12);
+    const Bytes plaintext(100, 0x7a);
+    const Bytes container =
+        encrypt_container(plaintext, "passphrase", options);
+
+    const ContainerInfo info = inspect_container(container);
+    CHECK_EQ(info.iterations, std::uint32_t{12});
+    CHECK_EQ(to_hex(info.salt), to_hex(options.salt));
+    CHECK_EQ(to_hex(info.nonce), to_hex(options.nonce));
+    CHECK_EQ(info.ciphertext_size, plaintext.size());
+    CHECK_EQ(info.tag_size, container_tag_size);
+    CHECK_EQ(info.salt.size(), container_salt_size);
+    CHECK_EQ(info.nonce.size(), container_nonce_size);
+}
+
+TEST_CASE(inspect_container_handles_empty_plaintext_and_structural_damage)
+{
+    const Bytes empty_container =
+        encrypt_container(Bytes{}, "passphrase", fixed_options(1));
+    const ContainerInfo info = inspect_container(empty_container);
+    CHECK_EQ(info.ciphertext_size, std::size_t{0});
+    CHECK_EQ(empty_container.size(),
+             container_header_size + container_tag_size);
+    CHECK_EQ(info.iterations, std::uint32_t{1});
+
+    Bytes bad_magic = empty_container;
+    bad_magic[0] = 'X';
+    CHECK_THROWS(inspect_container(bad_magic), FormatError);
+
+    Bytes bad_iterations = empty_container;
+    bad_iterations[8] = bad_iterations[9] = bad_iterations[10] =
+        bad_iterations[11] = 0;
+    CHECK_THROWS(inspect_container(bad_iterations), FormatError);
+
+    CHECK_THROWS(inspect_container(Bytes(59, 0)), FormatError);
+
+    // inspect_container checks structure only. A changed salt still parses,
+    // and only decryption (which derives the key and verifies the tag)
+    // reports the damage.
+    Bytes tampered = empty_container;
+    tampered[16] ^= 0x01;
+    CHECK_EQ(static_cast<int>(inspect_container(tampered).salt[0]), 1);
+    CHECK_THROWS(decrypt_container(tampered, "passphrase"),
+                 AuthenticationError);
+}

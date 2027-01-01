@@ -52,6 +52,69 @@ std::string decimal(std::uint8_t value)
 
 } // namespace
 
+ContainerInfo inspect_container(const Bytes &container)
+{
+    if (container.size() < container_header_size + container_tag_size) {
+        throw FormatError("container is too short: at least " +
+                          std::to_string(container_header_size +
+                                         container_tag_size) +
+                          " bytes are required");
+    }
+
+    const std::uint8_t *const data = container.data();
+    if (!std::equal(kMagic, kMagic + sizeof kMagic, data)) {
+        throw FormatError("not a Text-cipher container: bad magic");
+    }
+    if (data[kOffsetVersion] != container_version) {
+        throw FormatError("unsupported container version: " +
+                          decimal(data[kOffsetVersion]));
+    }
+    if (data[kOffsetKdf] != container_kdf_pbkdf2_sha256) {
+        throw FormatError("unsupported key derivation function id: " +
+                          decimal(data[kOffsetKdf]));
+    }
+    if (data[kOffsetAead] != container_aead_aes256_gcm) {
+        throw FormatError("unsupported AEAD algorithm id: " +
+                          decimal(data[kOffsetAead]));
+    }
+    if (data[kOffsetFlags] != 0) {
+        throw FormatError("unsupported container flags: " +
+                          decimal(data[kOffsetFlags]));
+    }
+
+    const std::uint32_t iterations = read_u32_be(data + kOffsetIterations);
+    if (iterations == 0 || iterations > kdf_max_iterations) {
+        throw FormatError("iteration count out of range: " +
+                          std::to_string(iterations));
+    }
+    if (data[kOffsetSaltLength] != container_salt_size) {
+        throw FormatError("unexpected salt length: " +
+                          decimal(data[kOffsetSaltLength]));
+    }
+    if (data[kOffsetNonceLength] != container_nonce_size) {
+        throw FormatError("unexpected nonce length: " +
+                          decimal(data[kOffsetNonceLength]));
+    }
+    if (data[kOffsetTagLength] != container_tag_size) {
+        throw FormatError("unexpected tag length: " +
+                          decimal(data[kOffsetTagLength]));
+    }
+    if (data[kOffsetReserved] != 0) {
+        throw FormatError("reserved header byte is not zero");
+    }
+
+    ContainerInfo info;
+    info.iterations = iterations;
+    info.salt.assign(data + kOffsetSalt,
+                     data + kOffsetSalt + container_salt_size);
+    info.nonce.assign(data + kOffsetNonce,
+                      data + kOffsetNonce + container_nonce_size);
+    info.ciphertext_size =
+        container.size() - container_header_size - container_tag_size;
+    info.tag_size = container_tag_size;
+    return info;
+}
+
 Bytes encrypt_container(const Bytes &plaintext, std::string_view passphrase,
                         const SealOptions &options)
 {
@@ -109,72 +172,20 @@ Bytes encrypt_container(const Bytes &plaintext, std::string_view passphrase,
 
 Bytes decrypt_container(const Bytes &container, std::string_view passphrase)
 {
-    if (container.size() < container_header_size + container_tag_size) {
-        throw FormatError("container is too short: at least " +
-                          std::to_string(container_header_size +
-                                         container_tag_size) +
-                          " bytes are required");
-    }
-
+    const ContainerInfo info = inspect_container(container);
     const std::uint8_t *const data = container.data();
-    if (!std::equal(kMagic, kMagic + sizeof kMagic, data)) {
-        throw FormatError("not a Text-cipher container: bad magic");
-    }
-    if (data[kOffsetVersion] != container_version) {
-        throw FormatError("unsupported container version: " +
-                          decimal(data[kOffsetVersion]));
-    }
-    if (data[kOffsetKdf] != container_kdf_pbkdf2_sha256) {
-        throw FormatError("unsupported key derivation function id: " +
-                          decimal(data[kOffsetKdf]));
-    }
-    if (data[kOffsetAead] != container_aead_aes256_gcm) {
-        throw FormatError("unsupported AEAD algorithm id: " +
-                          decimal(data[kOffsetAead]));
-    }
-    if (data[kOffsetFlags] != 0) {
-        throw FormatError("unsupported container flags: " +
-                          decimal(data[kOffsetFlags]));
-    }
-
-    const std::uint32_t iterations =
-        read_u32_be(data + kOffsetIterations);
-    if (iterations == 0 || iterations > kdf_max_iterations) {
-        throw FormatError("iteration count out of range: " +
-                          std::to_string(iterations));
-    }
-    if (data[kOffsetSaltLength] != container_salt_size) {
-        throw FormatError("unexpected salt length: " +
-                          decimal(data[kOffsetSaltLength]));
-    }
-    if (data[kOffsetNonceLength] != container_nonce_size) {
-        throw FormatError("unexpected nonce length: " +
-                          decimal(data[kOffsetNonceLength]));
-    }
-    if (data[kOffsetTagLength] != container_tag_size) {
-        throw FormatError("unexpected tag length: " +
-                          decimal(data[kOffsetTagLength]));
-    }
-    if (data[kOffsetReserved] != 0) {
-        throw FormatError("reserved header byte is not zero");
-    }
-
-    const Bytes salt(data + kOffsetSalt, data + kOffsetSalt + container_salt_size);
-    const Bytes nonce(data + kOffsetNonce,
-                      data + kOffsetNonce + container_nonce_size);
     const Bytes aad(data, data + container_header_size);
 
-    const std::size_t ciphertext_size =
-        container.size() - container_header_size - container_tag_size;
     Sealed sealed;
-    sealed.ciphertext.assign(data + container_header_size,
-                             data + container_header_size + ciphertext_size);
+    sealed.ciphertext.assign(
+        data + container_header_size,
+        data + container_header_size + info.ciphertext_size);
     std::copy(data + container.size() - container_tag_size,
               data + container.size(), sealed.tag.begin());
 
-    Bytes key = derive_key(passphrase, salt, iterations, 32);
+    Bytes key = derive_key(passphrase, info.salt, info.iterations, 32);
     detail::CleanseOnExit key_guard(key);
-    return decrypt_gcm(AeadCipher::aes256_gcm, key, nonce, sealed, aad);
+    return decrypt_gcm(AeadCipher::aes256_gcm, key, info.nonce, sealed, aad);
 }
 
 } // namespace textcipher
