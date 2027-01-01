@@ -23,7 +23,7 @@ DEMO := text-cipher$(EXE)
 SOURCES := Main.cpp
 LIB_SOURCES := src/hex.cpp src/aes.cpp
 TEST_TARGET := text-cipher-tests$(EXE)
-TEST_SOURCES := tests/test_main.cpp tests/test_hex.cpp tests/test_aes_cbc.cpp
+TEST_SOURCES := tests/test_main.cpp tests/test_hex.cpp tests/test_aes_cbc.cpp tests/test_aes_gcm.cpp
 
 .PHONY: all demo test clean
 all: demo
