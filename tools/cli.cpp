@@ -69,6 +69,8 @@ void print_usage(std::ostream &out)
            "Commands:\n"
            "  encrypt              encrypt input into a container\n"
            "  decrypt              decrypt a container back into plaintext\n"
+           "  inspect              print the public header fields and sizes of a\n"
+           "                       container (no passphrase is needed)\n"
            "  selftest             run built-in known-answer tests\n"
            "  version              print program and OpenSSL versions\n"
            "  help                 show this help\n"
@@ -433,19 +435,39 @@ int run(int argc, char **argv)
     if (options.command == "selftest") {
         return run_selftest();
     }
-    if (options.command != "encrypt" && options.command != "decrypt") {
+    if (options.command != "encrypt" && options.command != "decrypt" &&
+        options.command != "inspect") {
         throw UsageError("unknown command: " + options.command);
     }
     ensure_output_available(options);
 
-    if (options.command == "decrypt" && options.iterations !=
-                                            textcipher::kdf_default_iterations) {
-        throw UsageError("--iterations only applies to encrypt; decrypt uses "
-                         "the count stored in the container");
+    if (options.command != "encrypt" &&
+        options.iterations != textcipher::kdf_default_iterations) {
+        throw UsageError("--iterations only applies to encrypt");
     }
-    if (options.command == "decrypt" && options.armor) {
+    if (options.command != "encrypt" && options.armor) {
         throw UsageError("--armor only applies to encrypt; decrypt detects "
                          "armored input automatically");
+    }
+
+    if (options.command == "inspect") {
+        const textcipher::Bytes input = read_all(options.input);
+        const textcipher::Bytes container =
+            textcipher::looks_armored(input)
+                ? textcipher::dearmor_container(input)
+                : input;
+        const textcipher::ContainerInfo info =
+            textcipher::inspect_container(container);
+        std::cout << "format: TCIF version "
+                  << static_cast<int>(textcipher::container_version) << "\n";
+        std::cout << "kdf: PBKDF2-HMAC-SHA256\n";
+        std::cout << "aead: AES-256-GCM\n";
+        std::cout << "iterations: " << info.iterations << "\n";
+        std::cout << "salt: " << textcipher::to_hex(info.salt) << "\n";
+        std::cout << "nonce: " << textcipher::to_hex(info.nonce) << "\n";
+        std::cout << "ciphertext: " << info.ciphertext_size << " bytes\n";
+        std::cout << "tag: " << info.tag_size << " bytes\n";
+        return 0;
     }
 
     std::string passphrase = obtain_passphrase(options);

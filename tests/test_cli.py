@@ -572,6 +572,74 @@ def test_armored_output_round_trips_and_autodetects(cli):
     assert result.returncode == 1, result.returncode
 
 
+def test_inspect_prints_public_header_without_a_passphrase(cli):
+    payload = b"inspect me" * 3
+    encrypted = run(
+        cli,
+        ["encrypt", *PASS_ARGS, "--iterations", "9"],
+        input_bytes=payload,
+    )
+    assert encrypted.returncode == 0, encrypted.stderr
+    container = encrypted.stdout
+    salt_hex = container[16:32].hex()
+    nonce_hex = container[32:44].hex()
+
+    inspected = run(cli, ["inspect"], input_bytes=container, passphrase=None)
+    assert inspected.returncode == 0, inspected.stderr
+    lines = inspected.stdout.decode().splitlines()
+    assert lines[0] == "format: TCIF version 1"
+    assert "kdf: PBKDF2-HMAC-SHA256" in lines
+    assert "aead: AES-256-GCM" in lines
+    assert "iterations: 9" in lines
+    assert f"salt: {salt_hex}" in lines
+    assert f"nonce: {nonce_hex}" in lines
+    assert f"ciphertext: {len(payload)} bytes" in lines
+    assert "tag: 16 bytes" in lines
+
+    # Armored input is recognised and dearmored before inspection.
+    armored = run(
+        cli,
+        ["encrypt", *PASS_ARGS, "--iterations", "9", "--armor"],
+        input_bytes=payload,
+    )
+    assert armored.returncode == 0, armored.stderr
+    inspected_armor = run(
+        cli, ["inspect"], input_bytes=armored.stdout, passphrase=None
+    )
+    assert inspected_armor.returncode == 0, inspected_armor.stderr
+    # The armored form is a second, independently salted encryption, so its
+    # fields are checked individually rather than against the first output.
+    armor_lines = inspected_armor.stdout.decode().splitlines()
+    assert armor_lines[0] == "format: TCIF version 1"
+    assert "iterations: 9" in armor_lines
+    assert f"ciphertext: {len(payload)} bytes" in armor_lines
+    assert "tag: 16 bytes" in armor_lines
+    assert len([line for line in armor_lines if line.startswith("salt: ")][0]) == len("salt: ") + 32
+    assert len([line for line in armor_lines if line.startswith("nonce: ")][0]) == len("nonce: ") + 24
+
+    # Only encrypt accepts the encryption-only options.
+    assert run(
+        cli, ["inspect", "--iterations", "5"], input_bytes=container, passphrase=None
+    ).returncode == 1
+    assert run(
+        cli, ["inspect", "--armor"], input_bytes=container, passphrase=None
+    ).returncode == 1
+
+    # Structural damage is a format error; I/O problems are reported as such.
+    bad = bytearray(container)
+    bad[0] = ord("X")
+    result = run(cli, ["inspect"], input_bytes=bytes(bad), passphrase=None)
+    assert result.returncode == 4, (result.returncode, result.stderr)
+    assert result.stdout == b""
+
+    with tempfile.TemporaryDirectory() as directory:
+        missing = pathlib.Path(directory) / "missing.tcif"
+        result = run(
+            cli, ["inspect", "-i", str(missing)], passphrase=None
+        )
+        assert result.returncode == 2, (result.returncode, result.stderr)
+
+
 def test_default_iterations_and_randomised_containers(cli):
     payload = b"default options"
     first = run(cli, ["encrypt", *PASS_ARGS], input_bytes=payload)
