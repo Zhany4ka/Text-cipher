@@ -393,6 +393,21 @@ def test_iterations_are_stored_and_decrypt_uses_them(cli):
     assert result.stdout == b"iteration check"
 
 
+def test_iteration_warning_tracks_the_recommended_default(cli):
+    below = run(
+        cli,
+        ["encrypt", *PASS_ARGS, "--iterations", "599999"],
+        input_bytes=b"x",
+    )
+    assert below.returncode == 0, below.stderr
+    assert b"warning" in below.stderr.lower()
+    assert b"600000" in below.stderr
+
+    at_default = run(cli, ["encrypt", *PASS_ARGS], input_bytes=b"x")
+    assert at_default.returncode == 0, at_default.stderr
+    assert b"warning" not in at_default.stderr.lower()
+
+
 def test_existing_output_requires_force(cli):
     payload = b"new content"
     with tempfile.TemporaryDirectory() as directory:

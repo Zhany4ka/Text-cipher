@@ -58,9 +58,9 @@ key = PBKDF2-HMAC-SHA256(password  = UTF-8 bytes of the passphrase,
 
 The default iteration count used by the library and the CLI is **600,000**
 (OWASP's 2023 recommendation for PBKDF2-HMAC-SHA256). The lower bound is 1 so
-that test vectors can use small counts; the CLI prints a warning below
-100,000 iterations. The upper bound of 10,000,000 limits how much work a
-hostile container can request.
+that test vectors can use small counts; the CLI prints a warning for counts
+below the recommended 600,000. The upper bound of 10,000,000 limits how much
+work a hostile container can request.
 
 The derived 32-byte key is zeroized (`OPENSSL_cleanse`) when the operation
 returns or throws.

@@ -478,7 +478,7 @@ int run(int argc, char **argv)
 
     const textcipher::Bytes input = read_all(options.input);
     if (options.command == "encrypt") {
-        if (options.iterations < 100000) {
+        if (textcipher::kdf_iterations_below_recommendation(options.iterations)) {
             std::cerr << "warning: " << options.iterations
                       << " PBKDF2 iterations is below the recommended "
                       << textcipher::kdf_default_iterations << '\n';

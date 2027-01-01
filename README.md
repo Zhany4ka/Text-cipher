@@ -151,7 +151,7 @@ echo 'short message' | ./text-cipher-cli encrypt --iterations 600000 \
 | `-o, --output PATH` | output file, default stdout (`-` also means stdout) |
 | `-p, --passphrase-env VAR` | read the passphrase from environment variable `VAR` |
 | `--passphrase-file PATH` | read the passphrase from the first line of `PATH` |
-| `--iterations N` | PBKDF2 iteration count, 1..10,000,000, default 600,000; counts below 100,000 print a warning |
+| `--iterations N` | PBKDF2 iteration count, 1..10,000,000, default 600,000; counts below the recommended default print a warning |
 | `--armor` | write ASCII-armored output |
 | `-f, --force` | allow overwriting an existing output file |
 

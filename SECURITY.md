@@ -82,7 +82,8 @@ There is no guaranteed response time and no bug bounty.
   authenticated as associated data.
 - PBKDF2-HMAC-SHA256 with a 16-byte random salt per encryption, a default of
   600,000 iterations (OWASP's 2023 recommendation), a minimum of 1 (for test
-  vectors) and a maximum of 10,000,000. The CLI warns below 100,000.
+  vectors) and a maximum of 10,000,000. The CLI warns below the recommended
+  600,000.
 - The parser validates magic, version, algorithm identifiers, flags, field
   lengths, the reserved byte and the iteration range before deriving a key.
   Structural damage raises `FormatError`; damage that keeps the structure

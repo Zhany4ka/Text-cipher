@@ -114,3 +114,14 @@ TEST_CASE(kdf_accepts_the_documented_size_limits)
              kdf_max_key_size);
     CHECK_EQ(derive_key("p", Bytes(1, 0x00), 1, 1).size(), std::size_t{1});
 }
+
+TEST_CASE(kdf_recommendation_threshold_is_the_documented_default)
+{
+    CHECK(!kdf_iterations_below_recommendation(kdf_default_iterations));
+    CHECK(!kdf_iterations_below_recommendation(kdf_max_iterations));
+    CHECK(kdf_iterations_below_recommendation(kdf_default_iterations - 1));
+    CHECK(kdf_iterations_below_recommendation(1));
+    CHECK(kdf_iterations_below_recommendation(0));
+    CHECK_EQ(kdf_default_iterations, std::uint32_t{600000});
+    CHECK_EQ(kdf_max_iterations, std::uint32_t{10000000});
+}

@@ -19,6 +19,14 @@ constexpr std::size_t kdf_min_salt_size = 1;
 constexpr std::size_t kdf_max_salt_size = 1024;
 constexpr std::size_t kdf_max_key_size = 1024;
 
+// True when `iterations` is below the recommended default (600,000). The CLI
+// warns about such values before encrypting; encryption still works when the
+// caller explicitly asks for a lower count (for example in tests).
+constexpr bool kdf_iterations_below_recommendation(std::uint32_t iterations)
+{
+    return iterations < kdf_default_iterations;
+}
+
 // Derives `key_length` bytes from a passphrase and salt.
 //
 // Throws InvalidArgument for an empty passphrase, a salt shorter than 1 or
