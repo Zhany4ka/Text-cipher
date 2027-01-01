@@ -14,8 +14,10 @@ LDLIBS ?= -lcrypto
 # their own when -o names a file without an extension.
 ifeq ($(OS),Windows_NT)
 EXE := .exe
+PYTHON ?= python
 else
 EXE :=
+PYTHON ?= python3
 endif
 
 DEMO := text-cipher$(EXE)
@@ -39,8 +41,9 @@ $(DEMO): $(SOURCES) $(LIB_SOURCES)
 $(CLI): tools/cli.cpp $(LIB_SOURCES)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -Iinclude $(LDFLAGS) -o $@ tools/cli.cpp $(LIB_SOURCES) $(LDLIBS)
 
-test: $(TEST_TARGET)
+test: $(TEST_TARGET) $(CLI)
 	./$(TEST_TARGET)
+	$(PYTHON) tests/test_cli.py ./$(CLI)
 
 $(TEST_TARGET): $(TEST_SOURCES) $(LIB_SOURCES)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -Iinclude $(LDFLAGS) -o $@ $(TEST_SOURCES) $(LIB_SOURCES) $(LDLIBS)
