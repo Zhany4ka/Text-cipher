@@ -21,9 +21,9 @@ endif
 DEMO := text-cipher$(EXE)
 
 SOURCES := Main.cpp
-LIB_SOURCES := src/hex.cpp src/aes.cpp
+LIB_SOURCES := src/hex.cpp src/aes.cpp src/random.cpp
 TEST_TARGET := text-cipher-tests$(EXE)
-TEST_SOURCES := tests/test_main.cpp tests/test_hex.cpp tests/test_aes_cbc.cpp tests/test_aes_gcm.cpp
+TEST_SOURCES := tests/test_main.cpp tests/test_hex.cpp tests/test_aes_cbc.cpp tests/test_aes_gcm.cpp tests/test_random.cpp
 
 .PHONY: all demo test clean
 all: demo
