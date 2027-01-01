@@ -28,7 +28,7 @@ LIB_SOURCES := src/hex.cpp src/aes.cpp src/random.cpp src/kdf.cpp src/container.
 TEST_TARGET := text-cipher-tests$(EXE)
 TEST_SOURCES := tests/test_main.cpp tests/test_hex.cpp tests/test_aes_cbc.cpp tests/test_aes_gcm.cpp tests/test_random.cpp tests/test_kdf.cpp tests/test_container.cpp tests/test_properties.cpp tests/test_robustness.cpp tests/test_base64.cpp tests/test_armor.cpp
 
-.PHONY: all demo cli test clean
+.PHONY: all demo cli test interop check clean
 all: demo cli
 
 demo: $(DEMO)
@@ -44,6 +44,12 @@ $(CLI): tools/cli.cpp $(LIB_SOURCES)
 test: $(TEST_TARGET) $(CLI)
 	./$(TEST_TARGET)
 	$(PYTHON) tests/test_cli.py ./$(CLI)
+
+interop: $(CLI)
+	$(PYTHON) tests/interop_check.py ./$(CLI)
+
+check: test interop
+	./$(CLI) selftest
 
 $(TEST_TARGET): $(TEST_SOURCES) $(LIB_SOURCES)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -Iinclude $(LDFLAGS) -o $@ $(TEST_SOURCES) $(LIB_SOURCES) $(LDLIBS)
