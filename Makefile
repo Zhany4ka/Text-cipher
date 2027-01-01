@@ -10,15 +10,25 @@ CPPFLAGS ?=
 LDFLAGS ?=
 LDLIBS ?= -lcrypto
 
+# Windows toolchains (MinGW, Zig) do not append the executable suffix on
+# their own when -o names a file without an extension.
+ifeq ($(OS),Windows_NT)
+EXE := .exe
+else
+EXE :=
+endif
+
+DEMO := text-cipher$(EXE)
+
 SOURCES := Main.cpp
 
 .PHONY: all demo clean
 all: demo
 
-demo: text-cipher
+demo: $(DEMO)
 
-text-cipher: $(SOURCES)
+$(DEMO): $(SOURCES)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(LDFLAGS) -o $@ $(SOURCES) $(LDLIBS)
 
 clean:
-	$(RM) text-cipher
+	$(RM) $(DEMO) text-cipher.pdb
