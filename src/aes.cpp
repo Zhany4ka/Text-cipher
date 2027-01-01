@@ -1,48 +1,17 @@
 #include "textcipher/aes.hpp"
 
+#include "openssl_util.hpp"
+
 #include <climits>
 #include <cstdlib>
 #include <memory>
 #include <string>
 
-#include <openssl/crypto.h>
-#include <openssl/err.h>
-#include <openssl/evp.h>
-
 namespace textcipher {
 namespace {
 
-using CipherContext =
-    std::unique_ptr<EVP_CIPHER_CTX, decltype(&EVP_CIPHER_CTX_free)>;
-
-std::string drain_openssl_errors()
-{
-    std::string detail;
-    for (unsigned long code = ERR_get_error(); code != 0;
-         code = ERR_get_error()) {
-        char buffer[256];
-        ERR_error_string_n(code, buffer, sizeof buffer);
-        if (!detail.empty()) {
-            detail += "; ";
-        }
-        detail += buffer;
-    }
-    return detail;
-}
-
-[[noreturn]] void fail(const char *operation)
-{
-    const std::string detail = drain_openssl_errors();
-    throw CryptoError(std::string(operation) + " failed" +
-                      (detail.empty() ? "" : ": " + detail));
-}
-
-void require(int result, const char *operation)
-{
-    if (result != 1) {
-        fail(operation);
-    }
-}
+using detail::make_cipher_context;
+using detail::require;
 
 const EVP_CIPHER *evp_cipher(BlockCipher cipher)
 {
@@ -53,15 +22,6 @@ const EVP_CIPHER *evp_cipher(BlockCipher cipher)
         return EVP_aes_256_cbc();
     }
     throw InvalidArgument("unknown block cipher");
-}
-
-CipherContext make_context()
-{
-    CipherContext context(EVP_CIPHER_CTX_new(), &EVP_CIPHER_CTX_free);
-    if (!context) {
-        throw CryptoError("could not allocate an OpenSSL cipher context");
-    }
-    return context;
 }
 
 void check_evp_length(std::size_t length, const char *what, std::size_t extra)
@@ -130,7 +90,7 @@ Bytes encrypt_cbc(BlockCipher cipher, const Bytes &key, const Bytes &iv,
     check_cbc_parameters(cipher, key, iv);
     check_evp_length(plaintext.size(), "plaintext", aes_block_size);
 
-    auto context = make_context();
+    auto context = make_cipher_context();
     require(EVP_EncryptInit_ex(context.get(), evp_cipher(cipher), nullptr,
                                nullptr, nullptr),
             "EVP_EncryptInit_ex (cipher)");
@@ -167,7 +127,7 @@ Bytes decrypt_cbc(BlockCipher cipher, const Bytes &key, const Bytes &iv,
     }
     check_evp_length(ciphertext.size(), "ciphertext", 0);
 
-    auto context = make_context();
+    auto context = make_cipher_context();
     require(EVP_DecryptInit_ex(context.get(), evp_cipher(cipher), nullptr,
                                nullptr, nullptr),
             "EVP_DecryptInit_ex (cipher)");
@@ -213,7 +173,7 @@ Sealed encrypt_gcm(AeadCipher cipher, const Bytes &key, const Bytes &nonce,
     check_evp_length(plaintext.size(), "plaintext", 0);
     check_evp_length(aad.size(), "associated data", 0);
 
-    auto context = make_context();
+    auto context = make_cipher_context();
     require(EVP_EncryptInit_ex(context.get(), evp_gcm_cipher(cipher), nullptr,
                                nullptr, nullptr),
             "EVP_EncryptInit_ex (cipher)");
@@ -270,7 +230,7 @@ Bytes decrypt_gcm(AeadCipher cipher, const Bytes &key, const Bytes &nonce,
     check_evp_length(sealed.ciphertext.size(), "ciphertext", 0);
     check_evp_length(aad.size(), "associated data", 0);
 
-    auto context = make_context();
+    auto context = make_cipher_context();
     require(EVP_DecryptInit_ex(context.get(), evp_gcm_cipher(cipher), nullptr,
                                nullptr, nullptr),
             "EVP_DecryptInit_ex (cipher)");
