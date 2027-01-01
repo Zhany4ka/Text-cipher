@@ -510,6 +510,68 @@ def test_failed_operation_leaves_existing_output_untouched(cli):
         ]
 
 
+def test_armored_output_round_trips_and_autodetects(cli):
+    payload = bytes(range(96)) + b"armored payload"
+    encrypted = run(
+        cli,
+        ["encrypt", *PASS_ARGS, "--iterations", "3", "--armor"],
+        input_bytes=payload,
+    )
+    assert encrypted.returncode == 0, encrypted.stderr
+    text = encrypted.stdout
+    begin = b"-----BEGIN TEXT-CIPHER CONTAINER-----"
+    end = b"-----END TEXT-CIPHER CONTAINER-----"
+    assert text.startswith(begin + b"\n")
+    assert text.endswith(end + b"\n")
+    assert b"\x00" not in text
+
+    body_text = text[len(begin) + 1 : -(len(end) + 1)]
+    assert body_text.endswith(b"\n")
+    body = body_text[:-1].split(b"\n")
+    assert len(body) >= 2
+    for line in body[:-1]:
+        assert len(line) == 64, len(line)
+    assert 0 < len(body[-1]) <= 64
+    for line in body:
+        assert len(line) % 4 == 0
+
+    decrypted = run(cli, ["decrypt", *PASS_ARGS], input_bytes=text)
+    assert decrypted.returncode == 0, decrypted.stderr
+    assert decrypted.stdout == payload
+
+    # CRLF line endings and leading whitespace are accepted.
+    crlf = b"\n  " + text.replace(b"\n", b"\r\n")
+    from_crlf = run(cli, ["decrypt", *PASS_ARGS], input_bytes=crlf)
+    assert from_crlf.returncode == 0, from_crlf.stderr
+    assert from_crlf.stdout == payload
+
+    # Missing END marker is a format error.
+    missing_end = text.replace(end, b"")
+    result = run(cli, ["decrypt", *PASS_ARGS], input_bytes=missing_end)
+    assert result.returncode == 4, (result.returncode, result.stderr)
+    assert result.stdout == b""
+
+    # Invalid Base64 in the body is a format error.
+    lines = text.split(b"\n")
+    lines[1] = b"!" + lines[1][1:]
+    result = run(cli, ["decrypt", *PASS_ARGS], input_bytes=b"\n".join(lines))
+    assert result.returncode == 4, (result.returncode, result.stderr)
+    assert result.stdout == b""
+
+    # Changing a Base64 character changes the decoded container, which must
+    # then fail either structural or authentication checks.
+    lines = text.split(b"\n")
+    replacement = b"A" if lines[1][:1] != b"A" else b"B"
+    lines[1] = replacement + lines[1][1:]
+    result = run(cli, ["decrypt", *PASS_ARGS], input_bytes=b"\n".join(lines))
+    assert result.returncode in (3, 4), (result.returncode, result.stderr)
+    assert result.stdout == b""
+
+    # --armor is an encrypt-only option.
+    result = run(cli, ["decrypt", *PASS_ARGS, "--armor"], input_bytes=text)
+    assert result.returncode == 1, result.returncode
+
+
 def test_default_iterations_and_randomised_containers(cli):
     payload = b"default options"
     first = run(cli, ["encrypt", *PASS_ARGS], input_bytes=payload)

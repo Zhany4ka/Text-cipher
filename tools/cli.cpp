@@ -9,6 +9,7 @@
 //   5  any other cryptographic or library failure
 
 #include "textcipher/aes.hpp"
+#include "textcipher/armor.hpp"
 #include "textcipher/container.hpp"
 #include "textcipher/hex.hpp"
 #include "textcipher/kdf.hpp"
@@ -54,6 +55,7 @@ struct Options {
     std::string passphrase_file;
     std::uint32_t iterations = textcipher::kdf_default_iterations;
     bool force = false;
+    bool armor = false;
 };
 
 void print_usage(std::ostream &out)
@@ -81,6 +83,8 @@ void print_usage(std::ostream &out)
            "      --iterations N   PBKDF2 iterations for encrypt (default 600000,\n"
            "                       allowed range 1..10000000)\n"
            "  -f, --force          overwrite an existing output file\n"
+           "      --armor          write encrypt output as ASCII armor (decrypt\n"
+           "                       detects armored input automatically)\n"
            "  -h, --help           show this help\n"
            "\n"
            "The passphrase is required for encrypt and decrypt and must be given\n"
@@ -153,6 +157,8 @@ Options parse_options(int argc, char **argv)
             options.iterations = parse_iterations(value_after(index, argument));
         } else if (argument == "-f" || argument == "--force") {
             options.force = true;
+        } else if (argument == "--armor") {
+            options.armor = true;
         } else if (!argument.empty() && argument[0] == '-') {
             throw UsageError("unknown option: " + argument);
         } else {
@@ -437,6 +443,10 @@ int run(int argc, char **argv)
         throw UsageError("--iterations only applies to encrypt; decrypt uses "
                          "the count stored in the container");
     }
+    if (options.command == "decrypt" && options.armor) {
+        throw UsageError("--armor only applies to encrypt; decrypt detects "
+                         "armored input automatically");
+    }
 
     std::string passphrase = obtain_passphrase(options);
     struct PassphraseGuard {
@@ -453,12 +463,19 @@ int run(int argc, char **argv)
         }
         textcipher::SealOptions seal_options;
         seal_options.iterations = options.iterations;
-        const textcipher::Bytes container =
+        textcipher::Bytes container =
             textcipher::encrypt_container(input, passphrase, seal_options);
+        if (options.armor) {
+            container = textcipher::armor_container(container);
+        }
         write_all(options.output, container, options.force);
     } else {
+        const textcipher::Bytes container =
+            textcipher::looks_armored(input)
+                ? textcipher::dearmor_container(input)
+                : input;
         const textcipher::Bytes plaintext =
-            textcipher::decrypt_container(input, passphrase);
+            textcipher::decrypt_container(container, passphrase);
         write_all(options.output, plaintext, options.force);
     }
     return 0;
