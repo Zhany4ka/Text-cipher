@@ -357,3 +357,49 @@ TEST_CASE(inspect_container_handles_empty_plaintext_and_structural_damage)
     CHECK_THROWS(decrypt_container(tampered, "passphrase"),
                  AuthenticationError);
 }
+
+TEST_CASE(container_matches_independent_reference_vectors)
+{
+    // These bytes were produced with Python's hashlib.pbkdf2_hmac and
+    // cryptography's AESGCM, independently of this implementation:
+    //   passphrase "example-passphrase", salt 00..0f, nonce a0..ab,
+    //   1000 iterations, AES-256-GCM with the 44-byte header as AAD.
+    const std::string passphrase = "example-passphrase";
+    const Bytes salt = hex("000102030405060708090a0b0c0d0e0f");
+    const Bytes nonce = hex("a0a1a2a3a4a5a6a7a8a9aaab");
+    const Bytes plaintext = hex(
+        "546578742d63697068657220636f6e7461696e657220666f726d617420763120"
+        "6578616d706c650a");
+    const Bytes expected = hex(
+        "5443494601010100000003e8100c1000000102030405060708090a0b0c0d0e0f"
+        "a0a1a2a3a4a5a6a7a8a9aaab"
+        "7a2971ed4304e2e1fbbbb1902e1652eda6be29ff53d61a59304962c34f70744f"
+        "4b1180fe23931dd5"
+        "9ef244b1a849fcefdf017507afba2f2d");
+
+    SealOptions options;
+    options.iterations = 1000;
+    options.salt = salt;
+    options.nonce = nonce;
+
+    const Bytes container = encrypt_container(plaintext, passphrase, options);
+    CHECK_EQ(to_hex(container), to_hex(expected));
+    CHECK(decrypt_container(expected, passphrase) == plaintext);
+
+    const ContainerInfo info = inspect_container(expected);
+    CHECK_EQ(info.iterations, std::uint32_t{1000});
+    CHECK_EQ(to_hex(info.salt), to_hex(salt));
+    CHECK_EQ(to_hex(info.nonce), to_hex(nonce));
+    CHECK_EQ(info.ciphertext_size, plaintext.size());
+    CHECK_EQ(info.tag_size, container_tag_size);
+
+    // The same parameters with an empty plaintext give a 60-byte container.
+    const Bytes empty_expected = hex(
+        "5443494601010100000003e8100c1000000102030405060708090a0b0c0d0e0f"
+        "a0a1a2a3a4a5a6a7a8a9aaab"
+        "1580fc3c0a69d1a00f808788a9c3be9f");
+    const Bytes empty_container =
+        encrypt_container(Bytes{}, passphrase, options);
+    CHECK_EQ(to_hex(empty_container), to_hex(empty_expected));
+    CHECK(decrypt_container(empty_expected, passphrase).empty());
+}
