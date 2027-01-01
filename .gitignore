@@ -1,0 +1,20 @@
+# Build outputs
+/build/
+/text-cipher
+/text-cipher-cli
+/text-cipher-tests
+/bench-text-cipher
+*.o
+*.obj
+*.a
+*.lib
+*.exe
+*.out
+*.dll
+*.so
+*.dylib
+*.pdb
+
+# Python caches
+__pycache__/
+*.pyc
