@@ -21,8 +21,11 @@ endif
 DEMO := text-cipher$(EXE)
 
 SOURCES := Main.cpp
+LIB_SOURCES := src/hex.cpp
+TEST_TARGET := text-cipher-tests$(EXE)
+TEST_SOURCES := tests/test_main.cpp tests/test_hex.cpp
 
-.PHONY: all demo clean
+.PHONY: all demo test clean
 all: demo
 
 demo: $(DEMO)
@@ -30,5 +33,11 @@ demo: $(DEMO)
 $(DEMO): $(SOURCES)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(LDFLAGS) -o $@ $(SOURCES) $(LDLIBS)
 
+test: $(TEST_TARGET)
+	./$(TEST_TARGET)
+
+$(TEST_TARGET): $(TEST_SOURCES) $(LIB_SOURCES)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -Iinclude $(LDFLAGS) -o $@ $(TEST_SOURCES) $(LIB_SOURCES) $(LDLIBS)
+
 clean:
-	$(RM) $(DEMO) text-cipher.pdb
+	$(RM) $(DEMO) $(TEST_TARGET) text-cipher.pdb
