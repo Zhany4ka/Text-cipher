@@ -450,6 +450,66 @@ def test_existing_output_requires_force(cli):
         assert to_stdout.stdout == payload
 
 
+def test_failed_operation_leaves_existing_output_untouched(cli):
+    container = encrypt_bytes(cli, b"secret payload", iterations=3)
+    with tempfile.TemporaryDirectory() as directory:
+        root = pathlib.Path(directory)
+        output = root / "output.bin"
+        output.write_bytes(b"original content")
+
+        failed = run(
+            cli,
+            [
+                "decrypt",
+                *PASS_ARGS,
+                "--force",
+                "-o",
+                str(output),
+            ],
+            input_bytes=container,
+            passphrase="wrong",
+        )
+        assert failed.returncode == 3, (failed.returncode, failed.stderr)
+        assert output.read_bytes() == b"original content"
+        assert [path.name for path in root.iterdir()] == ["output.bin"]
+
+        succeeded = run(
+            cli,
+            [
+                "decrypt",
+                *PASS_ARGS,
+                "--force",
+                "-o",
+                str(output),
+            ],
+            input_bytes=container,
+        )
+        assert succeeded.returncode == 0, succeeded.stderr
+        assert output.read_bytes() == b"secret payload"
+        assert [path.name for path in root.iterdir()] == ["output.bin"]
+
+        # A brand-new file appears without --force and without leftovers.
+        fresh = root / "fresh.tcif"
+        created = run(
+            cli,
+            [
+                "encrypt",
+                *PASS_ARGS,
+                "--iterations",
+                "3",
+                "-o",
+                str(fresh),
+            ],
+            input_bytes=b"fresh",
+        )
+        assert created.returncode == 0, created.stderr
+        assert fresh.read_bytes()[:4] == b"TCIF"
+        assert sorted(path.name for path in root.iterdir()) == [
+            "fresh.tcif",
+            "output.bin",
+        ]
+
+
 def test_default_iterations_and_randomised_containers(cli):
     payload = b"default options"
     first = run(cli, ["encrypt", *PASS_ARGS], input_bytes=payload)

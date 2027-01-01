@@ -12,6 +12,7 @@
 #include "textcipher/container.hpp"
 #include "textcipher/hex.hpp"
 #include "textcipher/kdf.hpp"
+#include "textcipher/random.hpp"
 #include "textcipher/types.hpp"
 
 #include <cstdint>
@@ -191,7 +192,20 @@ textcipher::Bytes read_all(const std::string &path)
     return textcipher::Bytes(data.begin(), data.end());
 }
 
-void write_all(const std::string &path, const textcipher::Bytes &data)
+struct TempFileGuard {
+    std::filesystem::path path;
+    bool active = true;
+    ~TempFileGuard()
+    {
+        if (active) {
+            std::error_code ignored;
+            std::filesystem::remove(path, ignored);
+        }
+    }
+};
+
+void write_all(const std::string &path, const textcipher::Bytes &data,
+               bool force)
 {
     const char *bytes = reinterpret_cast<const char *>(data.data());
     const std::streamsize size = static_cast<std::streamsize>(data.size());
@@ -203,15 +217,46 @@ void write_all(const std::string &path, const textcipher::Bytes &data)
         }
         return;
     }
-    std::ofstream output(path, std::ios::binary | std::ios::trunc);
+
+    // Write to a temporary file next to the destination and rename it into
+    // place once it is complete, so a failed or interrupted write never
+    // leaves a truncated output file behind.
+    const std::filesystem::path destination(path);
+    std::filesystem::path temporary = destination;
+    temporary += ".tmp-" + textcipher::to_hex(textcipher::random_bytes(8));
+    TempFileGuard cleanup{temporary};
+
+    std::ofstream output(temporary, std::ios::binary | std::ios::trunc);
     if (!output) {
-        throw IoError("cannot open output file: " + path);
+        throw IoError("cannot create temporary output file next to: " + path);
     }
     output.write(bytes, size);
     output.flush();
     if (!output) {
         throw IoError("failed to write output file: " + path);
     }
+    output.close();
+    if (!output) {
+        throw IoError("failed to close output file: " + path);
+    }
+
+    std::error_code rename_error;
+    std::filesystem::rename(temporary, destination, rename_error);
+    if (rename_error && force) {
+        // Windows does not replace an existing file with rename(); remove the
+        // destination first when the caller explicitly allowed overwriting.
+        std::error_code remove_error;
+        std::filesystem::remove(destination, remove_error);
+        if (!remove_error) {
+            rename_error.clear();
+            std::filesystem::rename(temporary, destination, rename_error);
+        }
+    }
+    if (rename_error) {
+        throw IoError("cannot move the completed file into place: " + path +
+                      ": " + rename_error.message());
+    }
+    cleanup.active = false;
 }
 
 std::string read_passphrase_from_file(const std::string &path)
@@ -410,11 +455,11 @@ int run(int argc, char **argv)
         seal_options.iterations = options.iterations;
         const textcipher::Bytes container =
             textcipher::encrypt_container(input, passphrase, seal_options);
-        write_all(options.output, container);
+        write_all(options.output, container, options.force);
     } else {
         const textcipher::Bytes plaintext =
             textcipher::decrypt_container(input, passphrase);
-        write_all(options.output, plaintext);
+        write_all(options.output, plaintext, options.force);
     }
     return 0;
 }
