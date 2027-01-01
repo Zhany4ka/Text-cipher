@@ -10,6 +10,7 @@
 
 #include <openssl/err.h>
 #include <openssl/evp.h>
+#include <openssl/crypto.h>
 
 namespace textcipher::detail {
 
@@ -54,5 +55,21 @@ inline CipherContext make_cipher_context()
     }
     return context;
 }
+
+// Zeroizes a byte buffer when the guard goes out of scope, including when an
+// exception unwinds the stack. Used for derived keys and passphrases.
+struct CleanseOnExit {
+    explicit CleanseOnExit(Bytes &bytes) : buffer(bytes) {}
+    ~CleanseOnExit()
+    {
+        if (!buffer.empty()) {
+            OPENSSL_cleanse(buffer.data(), buffer.size());
+        }
+    }
+    CleanseOnExit(const CleanseOnExit &) = delete;
+    CleanseOnExit &operator=(const CleanseOnExit &) = delete;
+
+    Bytes &buffer;
+};
 
 } // namespace textcipher::detail

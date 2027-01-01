@@ -39,4 +39,14 @@ public:
     using Error::Error;
 };
 
+// A container could not be parsed: wrong magic, unsupported version or
+// algorithm identifiers, inconsistent field lengths, or an out-of-range
+// iteration count. Structural damage is reported as FormatError; damage that
+// preserves the structure but changes authenticated bytes surfaces later as
+// AuthenticationError.
+class FormatError : public Error {
+public:
+    using Error::Error;
+};
+
 } // namespace textcipher
