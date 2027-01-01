@@ -393,6 +393,63 @@ def test_iterations_are_stored_and_decrypt_uses_them(cli):
     assert result.stdout == b"iteration check"
 
 
+def test_existing_output_requires_force(cli):
+    payload = b"new content"
+    with tempfile.TemporaryDirectory() as directory:
+        root = pathlib.Path(directory)
+        output = root / "existing.bin"
+        output.write_bytes(b"pre-existing content")
+
+        refused = run(
+            cli,
+            [
+                "encrypt",
+                *PASS_ARGS,
+                "--iterations",
+                "3",
+                "-o",
+                str(output),
+            ],
+            input_bytes=payload,
+        )
+        assert refused.returncode == 1, (refused.returncode, refused.stderr)
+        assert b"already exists" in refused.stderr
+        assert b"--force" in refused.stderr
+        assert output.read_bytes() == b"pre-existing content"
+
+        forced = run(
+            cli,
+            [
+                "encrypt",
+                *PASS_ARGS,
+                "--iterations",
+                "3",
+                "--force",
+                "-o",
+                str(output),
+            ],
+            input_bytes=payload,
+        )
+        assert forced.returncode == 0, forced.stderr
+        container = output.read_bytes()
+        assert container[:4] == b"TCIF"
+
+        # decrypt without --force must also refuse to replace an existing file
+        recovered = root / "recovered.bin"
+        recovered.write_bytes(b"keep me")
+        refused_decrypt = run(
+            cli,
+            ["decrypt", *PASS_ARGS, "-i", str(output), "-o", str(recovered)],
+        )
+        assert refused_decrypt.returncode == 1, refused_decrypt.stderr
+        assert recovered.read_bytes() == b"keep me"
+
+        # stdout output is never subject to the overwrite check
+        to_stdout = run(cli, ["decrypt", *PASS_ARGS], input_bytes=container)
+        assert to_stdout.returncode == 0, to_stdout.stderr
+        assert to_stdout.stdout == payload
+
+
 def test_default_iterations_and_randomised_containers(cli):
     payload = b"default options"
     first = run(cli, ["encrypt", *PASS_ARGS], input_bytes=payload)

@@ -16,6 +16,7 @@
 
 #include <cstdint>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <iterator>
@@ -51,6 +52,7 @@ struct Options {
     std::string passphrase_env;
     std::string passphrase_file;
     std::uint32_t iterations = textcipher::kdf_default_iterations;
+    bool force = false;
 };
 
 void print_usage(std::ostream &out)
@@ -77,6 +79,7 @@ void print_usage(std::ostream &out)
            "                       read the passphrase from the first line of PATH\n"
            "      --iterations N   PBKDF2 iterations for encrypt (default 600000,\n"
            "                       allowed range 1..10000000)\n"
+           "  -f, --force          overwrite an existing output file\n"
            "  -h, --help           show this help\n"
            "\n"
            "The passphrase is required for encrypt and decrypt and must be given\n"
@@ -147,6 +150,8 @@ Options parse_options(int argc, char **argv)
             options.passphrase_file = value_after(index, argument);
         } else if (argument == "--iterations") {
             options.iterations = parse_iterations(value_after(index, argument));
+        } else if (argument == "-f" || argument == "--force") {
+            options.force = true;
         } else if (!argument.empty() && argument[0] == '-') {
             throw UsageError("unknown option: " + argument);
         } else {
@@ -237,6 +242,23 @@ void cleanse(std::string &secret)
         OPENSSL_cleanse(&secret[0], secret.size());
     }
     secret.clear();
+}
+
+void ensure_output_available(const Options &options)
+{
+    if (options.force || options.output.empty() || options.output == "-") {
+        return;
+    }
+    std::error_code error;
+    const bool exists = std::filesystem::exists(options.output, error);
+    if (error) {
+        throw IoError("cannot inspect output path " + options.output + ": " +
+                      error.message());
+    }
+    if (exists) {
+        throw UsageError("output file already exists: " + options.output +
+                         " (use --force to overwrite)");
+    }
 }
 
 std::string obtain_passphrase(const Options &options)
@@ -363,6 +385,7 @@ int run(int argc, char **argv)
     if (options.command != "encrypt" && options.command != "decrypt") {
         throw UsageError("unknown command: " + options.command);
     }
+    ensure_output_available(options);
 
     if (options.command == "decrypt" && options.iterations !=
                                             textcipher::kdf_default_iterations) {
