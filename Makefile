@@ -19,19 +19,25 @@ EXE :=
 endif
 
 DEMO := text-cipher$(EXE)
+CLI := text-cipher-cli$(EXE)
 
 SOURCES := Main.cpp
 LIB_SOURCES := src/hex.cpp src/aes.cpp src/random.cpp src/kdf.cpp src/container.cpp
 TEST_TARGET := text-cipher-tests$(EXE)
 TEST_SOURCES := tests/test_main.cpp tests/test_hex.cpp tests/test_aes_cbc.cpp tests/test_aes_gcm.cpp tests/test_random.cpp tests/test_kdf.cpp tests/test_container.cpp
 
-.PHONY: all demo test clean
-all: demo
+.PHONY: all demo cli test clean
+all: demo cli
 
 demo: $(DEMO)
 
+cli: $(CLI)
+
 $(DEMO): $(SOURCES) $(LIB_SOURCES)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -Iinclude $(LDFLAGS) -o $@ $(SOURCES) $(LIB_SOURCES) $(LDLIBS)
+
+$(CLI): tools/cli.cpp $(LIB_SOURCES)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -Iinclude $(LDFLAGS) -o $@ tools/cli.cpp $(LIB_SOURCES) $(LDLIBS)
 
 test: $(TEST_TARGET)
 	./$(TEST_TARGET)
@@ -40,4 +46,4 @@ $(TEST_TARGET): $(TEST_SOURCES) $(LIB_SOURCES)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -Iinclude $(LDFLAGS) -o $@ $(TEST_SOURCES) $(LIB_SOURCES) $(LDLIBS)
 
 clean:
-	$(RM) $(DEMO) $(TEST_TARGET) text-cipher.pdb
+	$(RM) $(DEMO) $(CLI) $(TEST_TARGET) text-cipher.pdb text-cipher-cli.pdb text-cipher-tests.pdb
